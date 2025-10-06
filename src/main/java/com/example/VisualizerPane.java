@@ -42,6 +42,19 @@ public class VisualizerPane extends StackPane {
         getChildren().add(arrayBox);
         StackPane.setAlignment(arrayBox, Pos.TOP_CENTER);
     }
+    // Inside class VisualizerPane
+
+    public void setData(int[] newData) {
+        if (newData == null || newData.length == 0) return;
+        this.data = newData.clone();
+        if (mode == Mode.ARRAY) {
+            buildArrayView();
+        } else {
+            buildTreeView();
+        }
+        resetMarker(); // optional: clear marker after changing data
+    }
+
 
     // ===== Public API =====
     public void setMode(Mode m) {

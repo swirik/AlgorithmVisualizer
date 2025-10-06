@@ -20,6 +20,10 @@ import static com.example.AlgorithmRegistry.AlgoKind;
 
 public class MainApplication extends Application {
 
+    private TextField arrayField;   // "5,2,9,1,5,6"
+    private Button applyArrayBtn;
+    private Button randomBtn;       // optional
+
     private VisualizerPane visualizer;
     private CodeEditorPane editor;
     private LogConsole log;
@@ -247,6 +251,54 @@ public class MainApplication extends Application {
                 resetBtn
         );
 
+        // ----- Array input (user editable)
+        arrayField = new TextField();
+        arrayField.setPromptText("Array: 5,2,9,1,5,6");
+        arrayField.setPrefColumnCount(18);
+
+        applyArrayBtn = new Button("Apply");
+        applyArrayBtn.setOnAction(e -> {
+            try {
+                int[] arr = parseArray(arrayField.getText());
+                if (arr.length == 0) {
+                    log.appendInfo("Array is empty. Nothing to apply.");
+                    return;
+                }
+                // 1) push to visualizer
+                visualizer.setData(arr);
+
+                // 2) reset counters & stepping
+                compareCount.set(0);
+                swapCount.set(0);
+                editor.resetStepping();
+                visualizer.resetMarker();
+
+                // 3) re-plan current strategy using new data
+                strategy.plan(visualizer.getDataSnapshot());
+                strategy.reset();
+                log.appendInfo("Applied custom array: " + arrayField.getText());
+            } catch (NumberFormatException ex) {
+                log.appendInfo("Invalid array. Use integers separated by commas, e.g., 5,2,9,1");
+            }
+        });
+
+// Optional: quick randomizer
+        randomBtn = new Button("Random");
+        randomBtn.setOnAction(e -> {
+            int[] rnd = randomArray(6, 0, 9); // size 6, values 0..9
+            arrayField.setText(joinInts(rnd));
+            applyArrayBtn.fire();
+        });
+
+        // ── Array input field + Apply / Random buttons ─────────────────────────────
+        bar.getChildren().addAll(
+                new Separator(Orientation.VERTICAL),
+                new Label("Array:"), arrayField, applyArrayBtn, randomBtn
+        );
+
+        arrayField.setPrefWidth(160);
+        HBox.setMargin(arrayField, new Insets(0, 4, 0, 4));
+
         return bar;
     }
 
@@ -335,5 +387,32 @@ public class MainApplication extends Application {
             );
         };
     }
+
+    private int[] parseArray(String text) throws NumberFormatException {
+        if (text == null || text.isBlank()) return new int[0];
+        String[] parts = text.split("[,\\s]+"); // commas or spaces
+        int[] out = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            out[i] = Integer.parseInt(parts[i].trim());
+        }
+        return out;
+    }
+
+    private int[] randomArray(int size, int min, int maxInclusive) {
+        java.util.Random r = new java.util.Random();
+        int[] a = new int[size];
+        for (int i = 0; i < size; i++) a[i] = r.nextInt((maxInclusive - min) + 1) + min;
+        return a;
+    }
+
+    private String joinInts(int[] a) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < a.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(a[i]);
+        }
+        return sb.toString();
+    }
+
 
 }
