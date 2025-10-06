@@ -70,5 +70,16 @@ public class CodeEditorPane extends VBox {
     public void setEditorKeyHandler(javafx.event.EventHandler<? super javafx.scene.input.KeyEvent> handler) {
         editor.setOnKeyPressed(handler);
     }
+    // ADD this public method:
+    public void highlightLineIndex(int lineIndex) {
+        var lines = getLines();
+        if (lineIndex < 0 || lineIndex >= lines.size()) return;
+        int start = 0;
+        for (int i = 0; i < lineIndex; i++) start += lines.get(i).length() + 1;
+        int end = start + lines.get(lineIndex).length();
+        editor.selectRange(start, end);
+        editor.requestFocus();
+    }
+
 
 }
