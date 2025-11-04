@@ -68,6 +68,33 @@ public class ExecutionTracer {
                     pushStateToInspector();
                 });
             }
+            case MERGE_CREATE_NODE -> {
+                int depth = e.i();          // we encoded depth in i
+                int slot  = e.line();       // we encoded slot in line
+                int l     = Integer.parseInt(e.msg().split(":")[0]);
+                int r     = Integer.parseInt(e.msg().split(":")[1]);
+                Platform.runLater(() -> visualizer.mergeCreateNode(l, r, depth, slot));
+            }
+            case MERGE_HIGHLIGHT_NODE -> {
+                int depth = e.i(); int slot = e.j(); // or e.line() if you used that
+                Platform.runLater(() -> visualizer.mergeHighlightNode(depth, slot));
+            }
+            case MERGE_SET_TEXT -> {
+                int depth = e.i(); int slot = e.j() != null ? e.j() : e.line();
+                String txt = e.msg();
+                Platform.runLater(() -> visualizer.mergeSetNodeText(depth, slot, txt));
+            }
+            case WRITE -> {
+                Integer idx = e.i(), val = e.j();
+                if (idx != null && val != null) {
+                    Platform.runLater(() -> {
+                        visualizer.writeArray(idx, val);      // <—
+                        log.appendInfo("Write a[" + idx + "] = " + val);
+                    });
+                }
+            }
+
+
         }
     }
 }

@@ -5,7 +5,13 @@ public enum Language {
     CPP("C++"),
     PYTHON("Python");
 
-    private final String label;
-    Language(String label) { this.label = label; }
-    @Override public String toString() { return label; }
+private final String label;
+Language(String label) {
+    this.label = label;
+}
+
+@Override
+public String toString() {
+    return label;
+}
 }

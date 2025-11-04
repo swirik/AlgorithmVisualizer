@@ -140,9 +140,14 @@ public class MainApplication extends Application {
             else visualizer.setMode(VisualizerPane.Mode.TREE);
         });
 
-        // ── Algorithm selector ─────────────────────────────────────────────────────
+        // ── Algorithm selector (now includes INSERTION) ─────────────────────────────
         algoChoice = new ChoiceBox<>();
-        algoChoice.getItems().addAll(AlgorithmRegistry.AlgoKind.BUBBLE, AlgorithmRegistry.AlgoKind.HEAPIFY);
+        algoChoice.getItems().addAll(
+                AlgorithmRegistry.AlgoKind.BUBBLE,
+                AlgorithmRegistry.AlgoKind.HEAPIFY,
+                AlgorithmRegistry.AlgoKind.INSERTION,
+                AlgorithmRegistry.AlgoKind.MERGE
+        );
         algoChoice.setValue(AlgorithmRegistry.AlgoKind.BUBBLE);
         algoChoice.setConverter(new javafx.util.StringConverter<>() {
             @Override public String toString(AlgorithmRegistry.AlgoKind k) { return AlgorithmRegistry.label(k); }
@@ -154,31 +159,33 @@ public class MainApplication extends Application {
         langChoice.getItems().addAll(Language.JAVA, Language.CPP, Language.PYTHON);
         langChoice.setValue(Language.JAVA);
 
-        // When language changes, just swap the editor template for the current algo
+        // Language change → swap template for current algorithm
         langChoice.getSelectionModel().selectedItemProperty().addListener((obs, oldLang, newLang) -> {
-            if (algoChoice.getValue() == AlgorithmRegistry.AlgoKind.BUBBLE) {
+            var k = algoChoice.getValue();
+            if (k == AlgorithmRegistry.AlgoKind.BUBBLE) {
                 editor.setCode(bubbleTemplate(newLang));
-            } else {
+            } else if (k == AlgorithmRegistry.AlgoKind.HEAPIFY) {
                 editor.setCode(heapTemplate(newLang));
+            } else { // INSERTION
+                editor.setCode(insertionTemplate(newLang));
             }
         });
 
-        // When algorithm changes: stop auto, reset counters, reset array, swap strategy, replan, and refresh editor template
+        // Algorithm change → stop auto, reset counters, reset array, swap strategy, re-plan, refresh editor template
         algoChoice.getSelectionModel().selectedItemProperty().addListener((obs, oldK, newK) -> {
-            autoToggle.setSelected(false);                 // will also stop the clock via its listener
-            compareCount.set(0);
-            swapCount.set(0);
-            log.appendInfo("Switched to: " + AlgorithmRegistry.label(newK));
-
-            // reset the visual data so strategies start from same baseline
+            autoToggle.setSelected(false);
+            compareCount.set(0); swapCount.set(0);
             visualizer.resetArrayToDemo();
 
-            // update template to match selected language
             Language curLang = langChoice.getValue();
-            if (newK == AlgorithmRegistry.AlgoKind.BUBBLE) editor.setCode(bubbleTemplate(curLang));
-            else editor.setCode(heapTemplate(curLang));
+            if (newK == AlgoKind.BUBBLE)        editor.setCode(bubbleTemplate(curLang));
+            else if (newK == AlgoKind.HEAPIFY)  editor.setCode(heapTemplate(curLang));
+            else if (newK == AlgoKind.INSERTION)editor.setCode(insertionTemplate(curLang));
+            else {                               // MERGE
+                editor.setCode(mergeTemplate(curLang));
+                viewChoice.setValue("Tree");     // show tree for merge
+            }
 
-            // swap strategy + (re)plan + bind to inspector
             strategy = AlgorithmRegistry.create(newK);
             strategy.plan(visualizer.getDataSnapshot());
             tracer.bindStrategy(strategy, inspector);
@@ -187,8 +194,6 @@ public class MainApplication extends Application {
         // ── Auto / Next ────────────────────────────────────────────────────────────
         autoToggle = new ToggleButton("Auto");
         nextBtn = new Button("Next Step (F8)");
-
-        // wiring for these two is in start(): nextBtn calls doOneStep(), autoToggle controls StepClock
 
         // ── Speed slider (1–3 s) ───────────────────────────────────────────────────
         speedSlider = new Slider(1, 3, 1.5);
@@ -207,24 +212,22 @@ public class MainApplication extends Application {
         // ── Reset ──────────────────────────────────────────────────────────────────
         Button resetBtn = new Button("Reset");
         resetBtn.setOnAction(e -> {
-            // stop auto
             autoToggle.setSelected(false);
             nextBtn.setDisable(false);
 
-            // reset UI state
             editor.resetStepping();
             visualizer.resetMarker();
             visualizer.resetArrayToDemo();
             log.appendInfo("Reset.");
 
-            // reset counters
             compareCount.set(0);
             swapCount.set(0);
 
-            // replan current strategy from fresh snapshot
             strategy.plan(visualizer.getDataSnapshot());
             strategy.reset();
             tracer.bindStrategy(strategy, inspector);
+            // also refresh array field text
+            arrayField.setText(joinInts(visualizer.getDataSnapshot()));
         });
 
         Region spacer = new Region();
@@ -251,10 +254,14 @@ public class MainApplication extends Application {
                 resetBtn
         );
 
-        // ----- Array input (user editable)
+        // ----- Array input (user editable) -----------------------------------------
         arrayField = new TextField();
         arrayField.setPromptText("Array: 5,2,9,1,5,6");
         arrayField.setPrefColumnCount(18);
+        arrayField.setPrefWidth(160);
+        HBox.setMargin(arrayField, new Insets(0, 4, 0, 4));
+        // seed with current data
+        arrayField.setText(joinInts(visualizer.getDataSnapshot()));
 
         applyArrayBtn = new Button("Apply");
         applyArrayBtn.setOnAction(e -> {
@@ -264,16 +271,13 @@ public class MainApplication extends Application {
                     log.appendInfo("Array is empty. Nothing to apply.");
                     return;
                 }
-                // 1) push to visualizer
                 visualizer.setData(arr);
 
-                // 2) reset counters & stepping
                 compareCount.set(0);
                 swapCount.set(0);
                 editor.resetStepping();
                 visualizer.resetMarker();
 
-                // 3) re-plan current strategy using new data
                 strategy.plan(visualizer.getDataSnapshot());
                 strategy.reset();
                 log.appendInfo("Applied custom array: " + arrayField.getText());
@@ -282,25 +286,23 @@ public class MainApplication extends Application {
             }
         });
 
-// Optional: quick randomizer
+        // Optional: quick randomizer
         randomBtn = new Button("Random");
         randomBtn.setOnAction(e -> {
-            int[] rnd = randomArray(6, 0, 9); // size 6, values 0..9
+            int[] rnd = randomArray(6, 0, 9);
             arrayField.setText(joinInts(rnd));
             applyArrayBtn.fire();
         });
 
-        // ── Array input field + Apply / Random buttons ─────────────────────────────
+        // Show Array controls on the bar
         bar.getChildren().addAll(
                 new Separator(Orientation.VERTICAL),
                 new Label("Array:"), arrayField, applyArrayBtn, randomBtn
         );
 
-        arrayField.setPrefWidth(160);
-        HBox.setMargin(arrayField, new Insets(0, 4, 0, 4));
-
         return bar;
     }
+
 
     private void doOneStep() {
         AlgoEvent e = strategy.next();
@@ -387,6 +389,77 @@ public class MainApplication extends Application {
             );
         };
     }
+
+    private String insertionTemplate(Language lang) {
+        return switch (lang) {
+            case JAVA -> String.join("\n",
+                    "for (int i = 1; i < n; ++i) {",
+                    "    int key = a[i];",
+                    "    int j = i - 1;",
+                    "    while (j >= 0 && a[j] > key) {",
+                    "        a[j + 1] = a[j];",
+                    "        j = j - 1;",
+                    "    }",
+                    "    a[j + 1] = key;",
+                    "}"
+            );
+            case CPP -> String.join("\n",
+                    "for (int i = 1; i < n; ++i) {",
+                    "    int key = a[i];",
+                    "    int j = i - 1;",
+                    "    while (j >= 0 && a[j] > key) {",
+                    "        a[j + 1] = a[j];",
+                    "        j = j - 1;",
+                    "    }",
+                    "    a[j + 1] = key;",
+                    "}"
+            );
+            case PYTHON -> String.join("\n",
+                    "for i in range(1, n):",
+                    "    key = a[i]",
+                    "    j = i - 1",
+                    "    while j >= 0 and a[j] > key:",
+                    "        a[j + 1] = a[j]",
+                    "        j -= 1",
+                    "    a[j + 1] = key"
+            );
+        };
+    }
+
+    private String mergeTemplate(Language lang) {
+        return switch (lang) {
+            case JAVA -> String.join("\n",
+                    "void mergeSort(int[] a, int l, int r) {",
+                    "  if (l < r) {",
+                    "    int m = (l + r) / 2;",
+                    "    mergeSort(a, l, m);",
+                    "    mergeSort(a, m + 1, r);",
+                    "    merge(a, l, m, r);",
+                    "  }",
+                    "}"
+            );
+            case CPP -> String.join("\n",
+                    "void mergeSort(vector<int>& a, int l, int r) {",
+                    "  if (l < r) {",
+                    "    int m = (l + r) / 2;",
+                    "    mergeSort(a, l, m);",
+                    "    mergeSort(a, m + 1, r);",
+                    "    merge(a, l, m, r);",
+                    "  }",
+                    "}"
+            );
+            case PYTHON -> String.join("\n",
+                    "def merge_sort(a, l, r):",
+                    "    if l < r:",
+                    "        m = (l + r) // 2",
+                    "        merge_sort(a, l, m)",
+                    "        merge_sort(a, m + 1, r)",
+                    "        merge(a, l, m, r)"
+            );
+        };
+    }
+
+
 
     private int[] parseArray(String text) throws NumberFormatException {
         if (text == null || text.isBlank()) return new int[0];
